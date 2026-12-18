@@ -21,3 +21,35 @@ desktop/build/bin/
 
 # A stray build of test/fakeclaude at the root (it was committed once).
 /fakeclaude
+/.idea/inspectionProfiles/Project_Default.xml
+/.idea/libraries/jrt_fs.xml
+/.idea/libraries/Lib.xml
+/.idea/libraries/Nobody_Inc.xml
+/.idea/libraries/Oimg_metallib.xml
+/.idea/libraries/Oimg_metallib2.xml
+/.idea/libraries/Oimg_metallib3.xml
+/.idea/libraries/Oimg_metallib4.xml
+/.idea/libraries/Oimg_metallib5.xml
+/.idea/libraries/Oimg_metallib6.xml
+/.idea/libraries/Oimg_metallib7.xml
+/.idea/libraries/Oimg_metallib8.xml
+/.idea/libraries/Oimg_metallib9.xml
+/.idea/libraries/Oimg_metallib10.xml
+/.idea/libraries/Oimg_metallib11.xml
+/.idea/libraries/Oimg_metallib12.xml
+/.idea/libraries/Resources.xml
+/.idea/libraries/Resources2.xml
+/.idea/libraries/Resources3.xml
+/.idea/libraries/Resources4.xml
+/.idea/libraries/Resources5.xml
+/.idea/libraries/Resources6.xml
+/.idea/libraries/TextPredictionFeedback.xml
+/.idea/libraries/TextPredictionFeedback2.xml
+/.idea/libraries/TextPredictionFeedback3.xml
+/.idea/libraries/TextPredictionFeedback4.xml
+/.idea/.gitignore
+/.idea/golinter.xml
+/.idea/misc.xml
+/.idea/modules.xml
+/.idea/nobody-inc.iml
+/.idea/vcs.xml

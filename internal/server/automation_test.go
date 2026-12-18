@@ -1,12 +1,17 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/qwackididuck/nobodyinc/internal/automation"
+	"github.com/qwackididuck/nobodyinc/internal/messaging"
+	"github.com/qwackididuck/nobodyinc/internal/org"
+	"github.com/qwackididuck/nobodyinc/internal/runtime"
 )
 
 const permissionEvent = `{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"go test ./..."}}`
@@ -144,5 +149,70 @@ func TestDecisionsAPI(t *testing.T) {
 
 	if !list[0].Seen {
 		t.Fatal("an empty list of IDs acknowledges every decision")
+	}
+}
+
+// An agent whose request the automatic mode allows at once never waited for
+// anyone: it must not show as awaiting approval (the "!" above its desk).
+func TestAutomaticModeDoesNotLeaveTheAgentAwaitingApproval(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	env.do(t, http.MethodPut, "/api/automation", `{"level":"auto"}`)
+	env.do(t, http.MethodPost, "/internal/agents/dev1@dev/hook", permissionEvent)
+
+	if got := env.statuses.Get("dev1@dev"); got != runtime.StatusWorking {
+		t.Fatalf("status = %q, want working", got)
+	}
+}
+
+const askUserEvent = `{"hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion","tool_input":{"questions":[` +
+	`{"question":"Which database?","header":"DB","multiSelect":false,"options":[` +
+	`{"label":"SQLite","description":"embedded"},{"label":"Postgres","description":"server"}]}]}}`
+
+// In Nobody mode AskUserQuestion is refused and the question becomes a query
+// to the human, which the director decides.
+func TestNobodyModeRedirectsAskUserQuestion(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	env.do(t, http.MethodPut, "/api/automation", `{"level":"nobody"}`)
+
+	var decision hookDecision
+	decode(t, env.do(t, http.MethodPost, "/internal/agents/dev1@dev/hook", askUserEvent), &decision)
+
+	if got := decision.Response.HookSpecificOutput.Decision.Behavior; got != "deny" {
+		t.Fatalf("behavior = %q, want deny", got)
+	}
+
+	msgs, err := env.store.PendingMessages(context.Background(), org.HumanAddress, messaging.Normal)
+	if err != nil || len(msgs) != 1 {
+		t.Fatalf("messages to the human = %v, %v; want the redirected question", msgs, err)
+	}
+
+	m := msgs[0]
+	if m.From != "dev1@dev" || m.Act != messaging.ActQuery || m.Subject != "Which database?" ||
+		!strings.Contains(m.Body, "Postgres: server") {
+		t.Fatalf("redirected question = %+v", m)
+	}
+
+	if got := env.statuses.Get("dev1@dev"); got != runtime.StatusWorking {
+		t.Fatalf("status = %q, want working", got)
+	}
+}
+
+// Outside the Nobody level the tool goes through the usual path (allowed by
+// the auto level).
+func TestAutoModeLeavesAskUserQuestionAlone(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	env.do(t, http.MethodPut, "/api/automation", `{"level":"auto"}`)
+
+	var decision hookDecision
+	decode(t, env.do(t, http.MethodPost, "/internal/agents/dev1@dev/hook", askUserEvent), &decision)
+
+	if got := decision.Response.HookSpecificOutput.Decision.Behavior; got != "allow" {
+		t.Fatalf("behavior = %q, want allow", got)
 	}
 }

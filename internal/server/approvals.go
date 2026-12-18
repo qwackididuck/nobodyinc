@@ -22,11 +22,24 @@ const defaultApprovalWait = runtime.PermissionHookTimeout - time.Minute
 // a decision, Claude Code gets an allow or deny; without one, it gets nothing
 // and shows its own prompt in the agent's terminal.
 func (s *server) askHuman(w http.ResponseWriter, r *http.Request, address string, ev hook.Event) {
-	s.Statuses.ObserveHook(address, ev, 0)
+	// Nobody level: nobody answers a multiple-choice question in the terminal.
+	if resp, ok := s.redirectAskUser(r.Context(), address, ev); ok {
+		working := ev
+		working.Name = hook.EventPreToolUse
+		s.Statuses.ObserveHook(address, working, 0)
+		s.writeJSON(w, http.StatusOK, hookDecision{Response: resp, MessageIDs: []string{}})
+
+		return
+	}
 
 	// Automatic mode: allowed here, with no card for the human. Claude Code's
 	// deny rules were applied before this request was made, so they still win.
+	// The agent never waits for anyone, so it is not marked as awaiting approval
+	// (the "!" above its desk, the "needs approval" badge).
 	if s.Automation != nil && s.Automation.AutoApprove() {
+		working := ev
+		working.Name = hook.EventPreToolUse
+		s.Statuses.ObserveHook(address, working, 0)
 		s.Logger.Warn("permission allowed by the automatic mode", "agent", address, "tool", ev.ToolName,
 			"input", string(ev.ToolInput))
 		s.writeJSON(w, http.StatusOK, hookDecision{
@@ -36,6 +49,8 @@ func (s *server) askHuman(w http.ResponseWriter, r *http.Request, address string
 
 		return
 	}
+
+	s.Statuses.ObserveHook(address, ev, 0)
 
 	ctx, cancel := context.WithTimeout(r.Context(), s.approvalWait())
 	defer cancel()

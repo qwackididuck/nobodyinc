@@ -6,6 +6,7 @@ By default every sensitive action of an agent waits for the human (`approvals.md
 
 - `PUT /api/automation {"level":"auto"}` switches it on, `{"level":"off"}` off; `GET /api/automation` reads it. Switching it on also allows the requests already waiting.
 - With the mode on, `askHuman` (`internal/server/approvals.go`) answers `allow` to every PermissionRequest at once: no card, no waiting. Each decision is logged (`slog`, warning level, with the tool's input).
+- The agent is not marked `awaiting_approval` (no "!" above its desk, no "needs approval" badge): it never waited for anyone.
 - **No agent restarts.** Claude Code cannot change the `--permission-mode` of a running session, so the daemon decides in the hook instead. The agents' profiles are untouched. This is not Claude Code's own `auto` mode (no classifier): everything that would have asked is allowed.
 
 ## Nobody level
@@ -23,6 +24,7 @@ human ◄─ "answered by the director" (closes the card) ───┘
 ```
 
 - Only a `query` to the human is taken over, whoever asks, the director included (its own question is decided by itself: nothing is sent to anyone). **Proposals** (features, schedules, budgets) are not: they commit money or change the project's configuration, and keep waiting for the human.
+- **`AskUserQuestion`** (Claude Code's multiple-choice tool) would leave its question open in the agent's terminal, with nobody to answer it. In this level the daemon refuses the tool (`internal/server/askuser.go`) and files the same question, options included, as a query from the agent to the human, which goes the way above. The refusal tells the agent that the director will answer it; to the director itself, it gives the `message_id` to pass to `decision_log`.
 - The notice (`internal/daemon/nobody.go`) tells the director to decide, prefer the most reversible option the human would choose, and ask the agent whose expertise covers a question about the project first.
 - `decision_log` (`internal/officemcp/decisions.go`, the director's only): `message_id`, `decision`, `rationale`, `impact` (`low`, `medium`, `high`: high is what is hard to undo, costly, widening the scope or touching security). The daemon records it (`decisions` table, one per question), sends the decision to the asker as an answer, and answers the question's card for the human, which would otherwise stay open.
 - The report: `GET /api/decisions` lists them newest first; `POST /api/decisions/seen` acknowledges some or all (`decisions.changed` event).
